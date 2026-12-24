@@ -1,0 +1,16 @@
+**
+!back-end/
+!back-end/package.json
+!back-end/package-lock.json
+!back-end/src/
+!back-end/src/**
+!back-end/test/
+!back-end/test/**
+!scripts/
+!scripts/run-tests.mjs
+!scripts/test-no-fetch.mjs
+**/.env
+**/.env.*
+**/.npmrc
+**/*.pem
+**/*.key

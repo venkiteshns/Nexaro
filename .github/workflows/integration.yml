@@ -1,0 +1,87 @@
+name: Integration verification
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Record Node and npm versions
+        run: |
+          node -p 'process.version'
+          npm --version
+          node -e 'if (process.versions.node.split(".")[0] !== "24") process.exit(1)'
+      - name: Install from both npm lockfiles
+        id: install
+        run: |
+          npm --prefix back-end ci
+          npm --prefix front-end ci
+          git diff --exit-code -- back-end/package-lock.json front-end/package-lock.json
+      - name: Run backend unit tests
+        run: npm --prefix back-end test
+      - name: Run frontend unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm --prefix front-end test
+      - name: Run backend lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm --prefix back-end run lint
+      - name: Record frontend lint baseline
+        id: frontend-lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        continue-on-error: true
+        run: npm --prefix front-end run lint
+      - name: Report frontend lint outcome
+        if: ${{ !cancelled() }}
+        env:
+          LINT_OUTCOME: ${{ steps.frontend-lint.outcome }}
+        run: |
+          printf 'Frontend lint outcome: **%s**. Full ESLint output is in the lint step.\n' "$LINT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$LINT_OUTCOME" = failure ]; then
+            echo "::warning::Frontend lint failed. Review the full output against the existing baseline."
+          fi
+
+  docker-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Check runner and Compose isolation
+        id: preflight
+        run: |
+          node --version
+          docker version
+          docker compose version
+          docker compose --env-file /dev/null -f compose.test.yml config --format json | node -e '
+            const { services, networks } = JSON.parse(require("node:fs").readFileSync(0));
+            const testNetwork = networks.test;
+            if (!testNetwork?.internal || testNetwork.external) throw Error("An internal Compose network is required.");
+            for (const [name, service] of Object.entries(services)) {
+              const env = name === "backend-test" ? { NEXARO_ISOLATED_TEST_STACK: "1" } : {};
+              if (service.network_mode || Object.keys(service.networks ?? {}).join() !== "test" ||
+                  service.ports?.length || service.volumes?.length || service.env_file?.length ||
+                  JSON.stringify(service.environment ?? {}) !== JSON.stringify(env)) {
+                throw Error("Unexpected network, environment or mount configuration for " + name);
+              }
+            }'
+      - name: Run MongoDB and Redis smoke tests and verify cleanup
+        run: npm --prefix back-end run test:integration
+      - name: Verify cleanup after an intentional runner failure
+        if: ${{ !cancelled() && steps.preflight.outcome == 'success' }}
+        run: npm --prefix back-end run test:integration -- --verify-failure-cleanup

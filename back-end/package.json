@@ -7,7 +7,8 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "test": "jest",
+    "test": "node ../scripts/run-tests.mjs back-end unit",
+    "test:integration": "sh ../scripts/test-integration.sh",
     "dev": "nodemon ./src/server.js",
     "start": "node ./src/server.js",
     "lint": "eslint ./src",

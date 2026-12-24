@@ -1,0 +1,61 @@
+services:
+  mongo-test:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "nexaro-test", "--bind_ip_all"]
+    tmpfs:
+      - /data/db
+      - /data/configdb
+    networks: [test]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --norc
+        - --quiet
+        - --host
+        - 127.0.0.1
+        - --eval
+        - |
+          try {
+            db.adminCommand({replSetGetStatus: 1});
+          } catch (error) {
+            if (error.code !== 94) throw error;
+            rs.initiate({
+              _id: "nexaro-test",
+              members: [{_id: 0, host: "mongo-test:27017"}]
+            });
+          }
+          const state = db.hello();
+          quit(state.setName === "nexaro-test" && state.isWritablePrimary ? 0 : 1);
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis-test:
+    image: redis:8
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: [/data]
+    networks: [test]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  backend-test:
+    build:
+      context: .
+      dockerfile: docker/test.Dockerfile
+    command: ["node", "scripts/run-tests.mjs", "back-end", "integration"]
+    environment:
+      NEXARO_ISOLATED_TEST_STACK: "1"
+    depends_on:
+      mongo-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+    networks: [test]
+
+networks:
+  test:
+    internal: true
