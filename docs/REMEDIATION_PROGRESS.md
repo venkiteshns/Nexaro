@@ -1,8 +1,8 @@
 # Nexaro remediation progress
 
-**25 December 2026 · Stage 1.1 workflow prepared**
+**25 December 2026 · Stage 1.1 hosted verification complete**
 
-The test harness, provider fixtures and isolated database configuration are in place. Seven unit and harness tests passed locally. Both database smoke tests require a running Docker daemon and remain unverified. The [Phase 1 audit](PROJECT_AUDIT.md) is the source for findings A1–A10. The findings remain open pending the later stages and maintainer review.
+The test harness, provider fixtures and isolated database configuration are in place. Seven unit and harness tests passed locally and on GitHub Actions. The hosted Docker job also verified both database smoke tests and teardown after normal and intentional failure runs. The [Phase 1 audit](PROJECT_AUDIT.md) is the source for findings A1–A10. The findings remain open pending the later stages and maintainer review.
 
 ## Stage 1.1 GitHub Actions verification
 
@@ -16,22 +16,21 @@ The wrapper verifies that Docker reports no containers, networks, or volumes car
 
 | Check | Observed result |
 | --- | --- |
-| Workflow and pinning | YAML parsed locally. Action references are full SHAs. The Compose preflight accepted the local rendered configuration. |
-| Node version | Local Node **v26.10.0**, npm **11.19.1**. Exact Node 24 host and container versions await the hosted run. |
-| Unit suites and backend lint | **5 backend tests passed, 2 frontend tests passed, backend lint passed** locally. |
-| Frontend lint | **8 existing local errors**. Three are in tracked worker signup files, and five are in the pre-existing untracked review components. |
-| MongoDB commit and rollback | **Unexecuted.** No reachable local Docker daemon and no hosted run of this revision. |
-| Redis TTL and atomic consumption | **Unexecuted.** No reachable local Docker daemon and no hosted run of this revision. |
-| Cleanup on success and failure | Wrapper control flow passed five local checks with a Docker CLI double, including detecting a leftover resource. Actual Docker teardown after success and failure remains unverified. |
-| Repository and hosted status | The workflow is uncommitted. GitHub cannot execute a local working-tree revision. A read-only GitHub API check was also unavailable from this workspace. Record the run URL and exact runtime versions after the reviewed revision runs on GitHub. |
+| Workflow and pinning | **Passed.** Both jobs succeeded for draft [PR #172](https://github.com/venkiteshns/Nexaro/pull/172), head `a8f4c50`. Reviewed both complete job logs from [Integration verification #1](https://github.com/venkiteshns/Nexaro/actions/runs/51655103058). |
+| Hosted runtime | Both Ubuntu jobs used Node **v24.22.3** and npm **11.19.1**. The backend test container ran Node **v24.24.0** and its build logged npm **11.21.3**. Docker Engine **28.0.4**, Compose **v2.38.2**. |
+| Unit suites, backend lint and lockfiles | **Passed.** Five backend tests, two frontend tests, and backend lint. Both host installs used `npm ci` and the lockfile diff check passed. The backend image also built with `npm ci`. [Unit and lint job](https://github.com/venkiteshns/Nexaro/actions/runs/51655103058/job/159670415842) |
+| Frontend lint | **Failed as a visible, non-blocking check.** Four unused-variable errors on the hosted checkout. Three were in the tracked worker signup files and one was an unused React import in `Ceo.jsx`. The local checkout had eight errors at the preparation stage, including five in untracked review components. |
+| MongoDB commit and rollback | **Passed.** The test confirmed a writable replica-set primary, committed a two-document write and verified that a second transaction rolled back. [Docker integration job](https://github.com/venkiteshns/Nexaro/actions/runs/51655103058/job/159670415443) |
+| Redis TTL and atomic consumption | **Passed.** A key set with `EX: 60` had a positive TTL within 60 seconds. Of two concurrent `GETDEL` calls, exactly one returned the value. |
+| Docker cleanup | **Passed twice.** The wrapper reported zero project-scoped containers, networks and volumes after the normal run exited **0** and the intentional failure run exited **42**. |
 
-For a first run, review the changes and use a pull request containing this revision. GitHub manual dispatch requires the workflow file to exist on the default branch first. This stage stops before any authentication, payment, or data schema changes.
+GitHub emitted a warning that the pinned checkout and setup-node actions target Node 20 and were forced to run on Node 24. The workflow completed successfully. This run verified test infrastructure against disposable fixtures. Application authentication, payment behavior, and teardown after abrupt runner termination remain outside the verified scope.
 
 ## Runtime and dependencies
 
 | Component | Stage 1 choice | Reason |
 | --- | --- | --- |
-| Node.js | Node 24 LTS is the baseline in [.nvmrc](../.nvmrc) and the test container. The runner requires Node 24 or newer. | The locked Vite 8 and Mongoose 9 accept Node 24. The locked ESLint 10 accepts Node 24 and newer. Local checks used Node 26.10.0 and npm 11.19.1. Node 24 execution is pending with the container run. |
+| Node.js | Node 24 LTS is the baseline in [.nvmrc](../.nvmrc) and the test container. The runner requires Node 24 or newer. | The locked Vite 8 and Mongoose 9 accept Node 24. The locked ESLint 10 accepts Node 24 and newer. Local checks used Node 26.10.0 and npm 11.19.1. The exact hosted runner and container versions are recorded above. |
 | Backend test runner | Built-in `node:test` and `node:assert/strict` | Both apps use ESM. The previous backend test script referenced Jest without declaring it. The built-in runner supports asynchronous tests and scoped mocks. |
 | Backend integration and API | Mongoose and the existing Redis client. Use Node HTTP for future API requests. | Exercises the installed application drivers. The database smoke suite verifies infrastructure behavior. An API suite can start Express on an ephemeral port inside the test container after configuring test dependencies. |
 | Frontend tests | Built-in runner for browser-independent helpers | The frontend previously had no test script. Component rendering, route behavior and browser tests remain future work. Evaluate a Vite-compatible Vitest release, React Testing Library and jsdom for those tests with a test Vite configuration that disables dotenv loading. Add browser tooling when a cross-service journey requires it. |
@@ -107,7 +106,7 @@ The unit suite verifies strict HTTP request matching and storage SDK interceptio
 | --- | --- | --- |
 | 1 | Inspect manifests, lockfiles and startup side effects. Establish the runtime baseline and test entry points. | Completed |
 | 2 | Configure Compose isolation and synthetic provider mocks. Add baseline unit tests and database smoke cases. | Completed. Compose configuration and unit tests verified. |
-| 3 | Run the database smoke cases on a Docker-enabled host. Verify clean image build, readiness, real commit/rollback, Redis behavior and teardown after both success and failure. | Requires a running Docker daemon. This host reports a missing Docker socket and blocks loopback socket binding. |
+| 3 | Run the database smoke cases on a Docker-enabled host. Verify clean image build, readiness, real commit/rollback, Redis behavior and teardown after both success and failure. | Completed on GitHub Actions. Both database assertions and both teardown checks passed. |
 | 4 | After Stage 1 review, extend the harness with controlled app bootstrap, synthetic account/role fixtures and HTTP tests. Cover A1, A2, A7 and A9 incrementally. | Pending approval |
 | 5 | Document financial lifecycle, money representation and reconciliation rules for review before A3–A5 implementation. Then add failure, concurrency and idempotency regressions. | Pending approval |
 | 6 | Cover A6, A8, A10 and suspension-aware Socket.IO behavior with cross-account, upload and read-safety tests. | Pending approval |
@@ -120,7 +119,7 @@ The unit suite verifies strict HTTP request matching and storage SDK interceptio
 | Frontend unit tests | **2 passed.** Exercises the existing file selection helper. |
 | Compose configuration and script syntax | **Passed.** The rendered config uses an internal network with no published ports or bind mounts. Shell and JavaScript syntax checks passed. The integration runner rejected a direct launch outside the test stack. |
 | Lint baseline | **Backend passed.** Frontend lint reported the same eight pre-existing errors recorded in Phase 1. |
-| Integration command | **Blocked before startup.** Docker Engine socket unavailable. Both database smoke cases are unexecuted. |
+| Integration command | **Local attempt blocked before startup** because the Docker Engine socket was unavailable. Both database smoke tests subsequently passed on GitHub Actions. |
 | Coverage and security regressions | **Unmeasured.** No finding-specific regressions ran during Stage 1. |
 
 ## References
