@@ -9,6 +9,7 @@ export const AUTH = {
     USER_LOGOUT: "/auth/logout",
     ADMIN_LOGOUT: "/auth/logout/",
     FORGOT_PASSWORD: "/auth/forgot-password",
+    VERIFY_PASSWORD_RESET: "/auth/verify-password-reset",
     UPDATE_PASSWORD: "/auth/update-password",
 }
 

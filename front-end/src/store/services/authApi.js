@@ -87,11 +87,19 @@ export const authApi = api.injectEndpoints({
             }),
         }),
 
+        verifyPasswordReset: builder.mutation({
+            query: ({ email, otp }) => ({
+                url: AUTH.VERIFY_PASSWORD_RESET,
+                method: "POST",
+                body: { email, otp },
+            }),
+        }),
+
         updatePassword: builder.mutation({
-            query: ({ email, password }) => ({
+            query: ({ email, password, resetToken }) => ({
                 url: AUTH.UPDATE_PASSWORD,
                 method: "POST",
-                body: { email, password },
+                body: { email, password, resetToken },
             }),
         }),
 
@@ -109,5 +117,6 @@ export const {
     useUserLogoutMutation,
     useAdminLogoutMutation,
     useForgotPasswordMutation,
+    useVerifyPasswordResetMutation,
     useUpdatePasswordMutation,
 } = authApi;
