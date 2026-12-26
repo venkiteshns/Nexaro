@@ -2,7 +2,17 @@
 
 **25 December 2026 · Stage 1.1 hosted verification complete**
 
-The test harness, provider fixtures and isolated database configuration are in place. Seven unit and harness tests passed locally and on GitHub Actions. The hosted Docker job also verified both database smoke tests and teardown after normal and intentional failure runs. The [Phase 1 audit](PROJECT_AUDIT.md) is the source for findings A1–A10. The findings remain open pending the later stages and maintainer review.
+The test harness, provider fixtures and isolated database configuration are in place. Seven unit and harness tests passed locally and on GitHub Actions. The hosted Docker job also verified both database smoke tests and teardown after normal and intentional failure runs. The Phase 1 audit is the source for findings A1–A10.
+
+## Stage 2 A1 password reset
+
+**26 December 2026 · Implemented locally, hosted verification pending**
+
+The previous password update trusted a browser verification flag and accepted an email and a new password without server-side proof. The reset request now stores a dedicated 10-minute challenge with a 60-second resend cooldown and a five-attempt cap. `POST /api/auth/verify-password-reset` atomically consumes a verified challenge and returns a five-minute reset grant. `POST /api/auth/update-password` requires that grant and consumes it atomically before writing. The grant binds the email, account ID, role and password version. The password and stored refresh token update together on the matching active account.
+
+The user and admin reset forms send the new grant. Release the frontend and backend together. Any in-flight reset must restart after deployment. If a database write fails after grant consumption, the user must request a new code. Existing access tokens continue to expire under the current policy. Broader session revocation and signup OTP changes remain separate findings.
+
+Eight local regression tests exercise missing, mismatched, expired and reused grants, concurrent resets, OTP attempt limits, invalid passwords, admin reset and account-state changes. The new Compose integration case exercises real Redis OTP and grant consumption and a MongoDB password update with synthetic account and mail fixtures. That case could not run locally because the Docker daemon is unavailable.
 
 ## Stage 1.1 GitHub Actions verification
 

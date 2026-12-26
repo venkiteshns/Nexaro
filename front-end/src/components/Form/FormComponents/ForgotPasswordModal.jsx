@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
 import PersonalInfo from "./PersonalInfo";
 import OtpModal from "../../OtpModal/OtpModal";
@@ -10,7 +10,7 @@ import {
 import Password from "./Password";
 
 const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
-  const [forgotPassword, { isLoading, isError, isSuccess, error }] =
+  const [forgotPassword, { isLoading, isError, error }] =
     useForgotPasswordMutation();
 
   const [updatePassword, { isError: updateError, isLoading: updateLoading }] =
@@ -18,17 +18,9 @@ const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
 
   const [showOtp, setShowOtp] = useState(false);
   const [email, setEmail] = useState(null);
-  const [isVerified, setIsVerified] = useState(false);
-
+  const [resetToken, setResetToken] = useState(null);
+  const isVerified = Boolean(resetToken);
   const methods = useForm();
-
-  useEffect(() => {
-    (() => {
-      if (isSuccess) {
-        setShowOtp(true);
-      }
-    })()
-  }, [isSuccess]);
 
   if (!isOpen) return null;
 
@@ -38,9 +30,10 @@ const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
     "py-2 px-4 rounded-2xl bg-[#0A6E5C]/70 text-sm font-semibold text-white cursor-not-allowed";
 
   const handlePasswordResetOtp = async ({ email: emailInput }) => {
-    setEmail(emailInput);
     try {
-      await forgotPassword({ email: emailInput, role });
+      await forgotPassword({ email: emailInput, role }).unwrap();
+      setEmail(emailInput);
+      setShowOtp(true);
     } catch {
       // ignore error
     }
@@ -48,11 +41,9 @@ const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
 
   const updateNewPassword = async (data) => {
     try {
-      const res = await updatePassword({ email, password: data.password });
-      if (res.data.success) {
-        isUpdateSuccess(true);
-        onClose();
-      }
+      await updatePassword({ email, password: data.password, resetToken }).unwrap();
+      isUpdateSuccess(true);
+      onClose();
     } catch {
       // ignore error
     }
@@ -75,7 +66,7 @@ const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
           <p className="mt-4 text-xs text-[#6B7280]">
             {isVerified
               ? "Enter your new password"
-              : "Enter your registered admin email address to receive password reset instructions."}
+              : "Enter your registered email address to receive password reset instructions."}
           </p>
         </div>
 
@@ -87,8 +78,7 @@ const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
         >
           <div>
             <FormProvider {...methods}>
-              <PersonalInfo worker={false} login={true} />
-              {isVerified && <Password />}
+              {isVerified ? <Password /> : <PersonalInfo worker={false} login={true} />}
             </FormProvider>
           </div>
 
@@ -121,6 +111,19 @@ const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
                     ? "Updating Password"
                     : "Send Reset Otp"}
             </button>
+            {isVerified && (
+              <button
+                type="button"
+                disabled={updateLoading}
+                className="ml-3 text-sm text-[#0A6E5C] underline"
+                onClick={() => {
+                  setResetToken(null);
+                  methods.reset({ email });
+                }}
+              >
+                Request a new code
+              </button>
+            )}
           </div>
         </form>
       </div>
@@ -128,8 +131,8 @@ const ForgotPasswordModal = ({ isOpen, onClose, isUpdateSuccess, role }) => {
         <OtpModal
           show={setShowOtp}
           email={email}
-          reSendOtp={handlePasswordResetOtp}
-          isVerified={setIsVerified}
+          reSendOtp={() => handlePasswordResetOtp({ email })}
+          onPasswordResetVerified={setResetToken}
         />
       )}
     </div>

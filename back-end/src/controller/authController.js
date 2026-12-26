@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/userSchema.js';
-import { loginService, forgotPasswordOtpService, updatePasswordService, googleLoginService, updateUserPasswordService, deleteUserProfileService } from '../services/authServices.js';
+import { loginService, passwordResetService, googleLoginService, updateUserPasswordService, deleteUserProfileService } from '../services/authServices.js';
 import { generateAccessToken } from '../utils/generateTokens.js';
 import STATUS_CODES from '../constants/statusCodes.js';
 import MESSAGES from '../constants/messages.js';
@@ -111,45 +111,33 @@ export const logout = async (req, res) => {
     }
 };
 
-export const forgotPasswordOtp = async (req, res) => {
+const respondToPasswordReset = async (res, operation) => {
+    res.set("Cache-Control", "no-store");
     try {
-        const { email } = req.body;
-        if (!email) {
-            return res.status(STATUS_CODES.BAD_REQUEST).json({ success: false, message: MESSAGES.EMAIL_REQUIRED });
-        }
-
-        const response = await forgotPasswordOtpService(email, req.params?.role);
-
-        if (response.success) {
-            return res.status(STATUS_CODES.OK).json({ success: true, message: response.message });
-        } else {
-            const status = response.message === "User does not exist with this email" ? STATUS_CODES.NOT_FOUND : STATUS_CODES.BAD_REQUEST;
-            return res.status(status).json({ success: false, message: response.message });
-        }
+        const result = await operation;
+        return res.status(result.success ? STATUS_CODES.OK : STATUS_CODES.BAD_REQUEST).json(result);
     } catch (error) {
-        logger.error("Forgot password OTP error:", error.message);
-        return res.status(STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: MESSAGES.INTERNAL_SERVER_ERROR });
+        logger.error("Password reset request failed", { errorType: error.name });
+        return res.status(STATUS_CODES.INTERNAL_SERVER_ERROR).json({
+            success: false,
+            message: MESSAGES.INTERNAL_SERVER_ERROR,
+        });
     }
 };
 
-export const updatePassword = async (req, res) => {
-    try {
-        const { email, password } = req.body;
-        if (!email || !password) {
-            return res.status(STATUS_CODES.BAD_REQUEST).json({ success: false, message: MESSAGES.EMAIL_AND_PASSWORD_REQUIRED });
-        }
+export const forgotPasswordOtp = (req, res) => {
+    const { email } = req.body || {};
+    return respondToPasswordReset(res, passwordResetService.requestCode(email, req.params.role));
+};
 
-        const response = await updatePasswordService(email, password);
-        if (response.success) {
-            return res.status(STATUS_CODES.OK).json({ success: true, message: response.message });
-        } else {
-            const status = response.message === "User does not exist with this email" ? STATUS_CODES.NOT_FOUND : STATUS_CODES.BAD_REQUEST;
-            return res.status(status).json({ success: false, message: response.message });
-        }
-    } catch (error) {
-        logger.error("Update password error:", error.message);
-        return res.status(STATUS_CODES.INTERNAL_SERVER_ERROR).json({ success: false, message: MESSAGES.INTERNAL_SERVER_ERROR });
-    }
+export const verifyPasswordResetOtp = (req, res) => {
+    const { email, otp } = req.body || {};
+    return respondToPasswordReset(res, passwordResetService.verifyCode(email, otp));
+};
+
+export const updatePassword = (req, res) => {
+    const { email, password, resetToken } = req.body || {};
+    return respondToPasswordReset(res, passwordResetService.resetPassword(email, password, resetToken));
 };
 
 export const googleLogin = async (req, res) => {

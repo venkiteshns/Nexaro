@@ -11,6 +11,7 @@ import {
 import mongoose from "mongoose";
 import redisClient from "../config/redisClient.js";
 import logger from "../utils/logger.js";
+import { createPasswordResetService } from "./passwordResetService.js";
 
 
 const MAX_RETRIES = 3;
@@ -281,11 +282,7 @@ export const sendForgotPasswordEmail = async (email, otp) => {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        logger.error("Brevo API Error:", errorData);
-        throw new Error(
-          `Brevo API rejected the request: ${errorData?.message ?? response.status}`,
-        );
+        throw new Error(`Brevo password reset delivery returned status ${response.status}`);
       }
 
       return true;
@@ -301,7 +298,7 @@ export const sendForgotPasswordEmail = async (email, otp) => {
       if (!isTransient || attempt === MAX_RETRIES) {
         logger.error(
           `sendForgotPasswordEmail error (attempt ${attempt}/${MAX_RETRIES}):`,
-          error,
+          { errorType: error.name },
         );
         throw error;
       }
@@ -317,62 +314,11 @@ export const sendForgotPasswordEmail = async (email, otp) => {
   throw lastError;
 };
 
-export const forgotPasswordOtpService = async (email, role) => {
-
-  if (role === "admin") {
-    const userData = await User.findOne({ email, activeRole: role });
-    if (!userData) {
-      return {
-        success: false,
-        message: messages.INVALID_ADMIN_CREDENTIALS,
-      };
-    }
-  } else {
-    const userData = await User.findOne({
-      email,
-      activeRole: { $in: ["worker", "poster"] },
-    });
-    if (!userData) {
-      return {
-        success: false,
-        message: messages.USER_NOT_EXIST_WITH_EMAIL,
-      };
-    }
-  }
-
-  const otp = crypto.randomInt(100000, 999999).toString();
-
-  const key = `${OTP_PREFIX}:${email}`;
-
-  const existingOtp = await redisClient.get(key);
-  if (existingOtp) {
-    await redisClient.del(key);
-  }
-  const hashedOtp = await hashData(otp);
-
-  await redisClient.set(key, hashedOtp, { EX: OTP_TTL_SECONDS });
-
-  const otpSend = await sendForgotPasswordEmail(email, otp);
-  if (!otpSend) {
-    await redisClient.del(key);
-    return { success: false, message: messages.FAILED_TO_SEND_OTP };
-  }
-
-  return { success: true, message: messages.RESET_OTP_SENT };
-};
-
-export const updatePasswordService = async (email, password) => {
-  const user = await User.findOne({ email });
-  if (!user) {
-    return { success: false, message: messages.USER_NOT_EXIST_WITH_EMAIL };
-  }
-
-  const hashedPassword = await hashData(password);
-  user.password = hashedPassword;
-  await user.save();
-
-  return { success: true, message: messages.PASSWORD_UPDATED };
-};
+export const passwordResetService = createPasswordResetService({
+  users: User,
+  redis: redisClient,
+  sendEmail: sendForgotPasswordEmail,
+});
 
 export const updateUserPasswordService = async (data, userId) => {
   try {

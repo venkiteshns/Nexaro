@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import Logo from "../Logo/Logo";
-import { useVerifyOtpMutation } from "../../store/services/authApi";
+import { useVerifyOtpMutation, useVerifyPasswordResetMutation } from "../../store/services/authApi";
 
 const OTP_LENGTH = 6;
 
 const OtpModal = (props) => {
-  const { show, email, reSendOtp, isVerified } = props;
+  const { show, email, reSendOtp, isVerified, onPasswordResetVerified } = props;
   const [time, setTime] = useState(60);
   const [resendCount, setResendCount] = useState(0);
   const [canResend, setCanResend] = useState(false);
@@ -15,12 +15,21 @@ const OtpModal = (props) => {
   const [otp, setOtp] = useState(Array(OTP_LENGTH).fill(""));
   const inputRefs = useRef([]);
 
-  const [verifyOtp, { isLoading, isSuccess, isError, error }] =
-    useVerifyOtpMutation();
+  const signupVerification = useVerifyOtpMutation();
+  const resetVerification = useVerifyPasswordResetMutation();
+  const [verifyOtp, { isLoading, isSuccess, isError, error, reset }] =
+    onPasswordResetVerified ? resetVerification : signupVerification;
 
   const handleOtp = async (otp) => {
     try {
-      await verifyOtp({ otp, email }).unwrap();
+      const result = await verifyOtp({ otp, email }).unwrap();
+      if (onPasswordResetVerified) {
+        if (!result.resetToken) throw new Error("Missing reset grant");
+        reset();
+        show(false);
+        onPasswordResetVerified(result.resetToken);
+        return;
+      }
       isVerified(true);
       setTimeout(() => {
         show(false);
@@ -202,7 +211,7 @@ const OtpModal = (props) => {
           </span>
         )}
         <button
-          disabled={finalOtp.length != 6}
+          disabled={finalOtp.length !== 6 || isLoading || isSuccess}
           onClick={() => handleOtp(finalOtp)}
           className={`w-full rounded-xl py-3 font-semibold md:font-bold text-white transition
                 ${
